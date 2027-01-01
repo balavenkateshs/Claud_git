@@ -20,7 +20,7 @@ https://claude.ai/artifact/2HAKem1PSyqoLrvQ1Eb3nM
 
 ## Deploy and test on Windows
 
-See [docs/DEPLOY-AND-TEST.md](docs/DEPLOY-AND-TEST.md) for step-by-step instructions, and for what works today and what doesn't.
+See [docs/DEPLOY-AND-TEST.md](docs/DEPLOY-AND-TEST.md) for step-by-step native Windows instructions (no Docker), and for what works today.
 
 ## Run tests
 

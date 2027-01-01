@@ -27,9 +27,18 @@ def run_migrations_offline() -> None:
         context.run_migrations()
 
 
+def _ensure_sqlite_folder(url: str) -> None:
+    """For SQLite, create the folder that holds the database file."""
+    if url.startswith("sqlite:///") and ":memory:" not in url:
+        from pathlib import Path
+
+        Path(url.removeprefix("sqlite:///")).parent.mkdir(parents=True, exist_ok=True)
+
+
 def run_migrations_online() -> None:
     section = config.get_section(config.config_ini_section, {})
     section["sqlalchemy.url"] = get_settings().database_url
+    _ensure_sqlite_folder(section["sqlalchemy.url"])
     connectable = engine_from_config(section, prefix="sqlalchemy.", poolclass=pool.NullPool)
     with connectable.connect() as connection:
         context.configure(connection=connection, target_metadata=target_metadata, compare_type=True)

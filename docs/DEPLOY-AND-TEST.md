@@ -1,120 +1,141 @@
-# Deploy and test guide (Windows)
+# Run and test the app on Windows (native, no Docker)
 
-This guide is for a first local test of the app on a Windows PC. Follow the steps in order. Every command is meant to be pasted into **PowerShell**.
+This guide runs the app directly on your Windows PC with Python. Paste each command into **PowerShell**, in order.
+
+**Status of this guide:** the same commands were run on a Linux machine, where the backend starts, the health check answers, migrations run on PostgreSQL 16 and on SQLite, and all tests pass. It has **not yet been run on Windows**. If a step fails, send us the full error text.
 
 ## What works today
 
 | Area | Status |
 | --- | --- |
-| Backend app starts, `/api/health` responds | Works (tested) |
-| Database tables (students, courses, enrollments, payments, AD accounts, audit log, roles, permissions, employees) | Works (migrations tested on PostgreSQL 16) |
-| Database rules (unique mobile and email, payments cannot be zero, one enrollment per student and course) | Works (tested on PostgreSQL 16) |
-| Password hashing and role-based permission logic | Works in code (unit tests only) |
-| Docker Compose (PostgreSQL + backend) | Config is valid. **Not yet run end to end.** |
-| Login and logout pages or routes | **Not built yet** |
+| Backend starts, `/api/health` responds | Works |
+| Database tables and migrations (PostgreSQL 16 and SQLite) | Works |
+| Database rules: unique mobile and email, no zero payments, one enrollment per student and course | Works (tested on PostgreSQL) |
+| Password hashing and permission logic | Works (unit tests) |
+| Login pages or routes | **Not built yet** |
 | Public registration form | **Not built yet** |
-| Web user interface (React) | **Not built yet** |
+| Web user interface | **Not built yet** |
 | Active Directory CSV generation | **Not built yet** |
 
-So today you can test the backend and the database. You cannot yet log in or register a student through a web page.
+So today you can run and test the backend and the database. You cannot yet log in or register a student through a web page.
 
-## 1. Install the tools
+## 1. Install Python
 
-1. **Git**: https://git-scm.com/download/win
-2. **Docker Desktop** (recommended): https://www.docker.com/products/docker-desktop/ . Start it once and wait for "Engine running".
-3. **Python 3.13** (only needed to run tests without Docker): https://www.python.org/downloads/ . Tick "Add python.exe to PATH" during install.
+Download Python 3.13 from https://www.python.org/downloads/windows/ . During install, tick **"Add python.exe to PATH"**.
 
-## 2. Get the code
+Check it in PowerShell:
+
+```powershell
+py -3.13 --version
+```
+
+Expected: `Python 3.13.x`.
+
+## 2. Choose a database
+
+You have two options.
+
+- **SQLite (quick start, no install).** Good for a first run. Skip to step 3 and use the SQLite line in step 4.
+- **PostgreSQL 16 (recommended).** Download from https://www.postgresql.org/download/windows/ . Keep the default port 5432, and remember the `postgres` password you set. Then create the app database and user. In PowerShell:
+
+```powershell
+& "C:\Program Files\PostgreSQL\16\bin\psql.exe" -U postgres -c "CREATE ROLE sap LOGIN PASSWORD 'choose-a-password' CREATEDB;"
+& "C:\Program Files\PostgreSQL\16\bin\psql.exe" -U postgres -c "CREATE DATABASE sap_institute OWNER sap;"
+& "C:\Program Files\PostgreSQL\16\bin\psql.exe" -U postgres -c "CREATE DATABASE sap_test OWNER sap;"
+```
+
+Replace `choose-a-password` with your own password. Use the same password in step 4.
+
+## 3. Get the code and install the packages
 
 ```powershell
 cd $HOME\Documents
 git clone https://github.com/balavenkateshs/Claud_git.git
 cd Claud_git
 git checkout phase-2-auth-rbac
+cd backend
+py -3.13 -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
 ```
 
-`phase-2-auth-rbac` is the newest branch and includes everything listed above.
+The last command takes a minute or two. It does not need you to activate the environment, so PowerShell's script policy does not block it.
 
-## 3. Set the database password
+## 4. Create the settings file
 
 ```powershell
 copy .env.example .env
 notepad .env
 ```
 
-Change `POSTGRES_PASSWORD` to a password of your own, save, and close Notepad. Do not commit `.env` to Git (it is in `.gitignore`).
+In Notepad, keep **one** `SAP_DATABASE_URL` line active:
 
-## 4. Start the app with Docker
+- PostgreSQL: `SAP_DATABASE_URL=postgresql+psycopg://sap:choose-a-password@localhost:5432/sap_institute`
+- SQLite: `SAP_DATABASE_URL=sqlite:///./data/sap_quickstart.db`
+
+Save and close Notepad. The file `backend\.env` holds your password, so do not share it or commit it to Git. It is already in `.gitignore`.
+
+## 5. Create the tables
+
+Run this from the `backend` folder:
 
 ```powershell
-docker compose up --build
+.\.venv\Scripts\alembic.exe upgrade head
 ```
 
-The first run downloads images and can take several minutes. When you see `Application startup complete` in the logs, the backend is running. On start, the backend applies the database migrations automatically.
-
-Check the health endpoint in a browser:
-
-    http://localhost:8000/api/health
-
-Expected result:
-
-    {"status":"ok","environment":"development"}
-
-To stop the app, press `Ctrl+C` in the PowerShell window, then run:
+Expected: a line ending in `Running upgrade  -> 97631d990582, initial core schema`. Check the result:
 
 ```powershell
-docker compose down
+.\.venv\Scripts\alembic.exe current
 ```
 
-This keeps your data. To delete all data as well, run `docker compose down -v`.
+Expected: `97631d990582 (head)`.
 
-## 5. Run the tests
-
-Tests run without Docker on SQLite, and can also run against the Docker PostgreSQL database.
+## 6. Start the app
 
 ```powershell
-cd backend
-py -3.13 -m venv .venv
-.venv\Scripts\activate
-pip install -r requirements.txt
-pytest
+.\.venv\Scripts\uvicorn.exe app.main:app --host 127.0.0.1 --port 8000
+```
+
+Leave this window open. The app is running when you see `Application startup complete`.
+
+Open a second PowerShell window and check the health endpoint:
+
+```powershell
+Invoke-RestMethod http://127.0.0.1:8000/api/health
+```
+
+Expected output: `status` is `ok` and `environment` is `development`. You can also open http://127.0.0.1:8000/api/health in a browser, and http://127.0.0.1:8000/docs to see the API list.
+
+To stop the app, go back to its window and press `Ctrl+C`.
+
+## 7. Run the tests
+
+From the `backend` folder:
+
+```powershell
+.\.venv\Scripts\python.exe -m pytest -q
 ```
 
 Expected: `16 passed, 3 skipped`. The 3 skipped tests need PostgreSQL.
 
-To run the PostgreSQL tests too, create a test database first, with the password from step 3:
+To run the PostgreSQL tests as well (PostgreSQL only, using the `sap_test` database from step 2):
 
 ```powershell
-cd ..
-docker compose exec db psql -U sap -d sap_institute -c "CREATE DATABASE sap_test;"
-cd backend
-$env:SAP_TEST_DATABASE_URL = "postgresql+psycopg://sap:YOUR-PASSWORD@localhost:5432/sap_test"
-pytest
+$env:SAP_TEST_DATABASE_URL = "postgresql+psycopg://sap:choose-a-password@localhost:5432/sap_test"
+.\.venv\Scripts\python.exe -m pytest -q
+Remove-Item Env:SAP_TEST_DATABASE_URL
 ```
 
-Expected: `19 passed`. These tests drop and rebuild their own tables in `sap_test`, so never point `SAP_TEST_DATABASE_URL` at `sap_institute`.
+Expected: `19 passed`. These tests drop and rebuild their own tables in `sap_test`. Never point `SAP_TEST_DATABASE_URL` at `sap_institute`.
 
-## 6. Apply migrations by hand (optional)
+## 8. Troubleshooting
 
-The Docker backend already does this. To run them yourself against the Docker database:
+- `py` is not recognised: reinstall Python and tick "Add python.exe to PATH", then open a new PowerShell window.
+- `password authentication failed`: the password in `backend\.env` does not match step 2.
+- `could not connect to server`: PostgreSQL is not running. Open the Windows Services app and start "postgresql-x64-16".
+- Port 8000 in use: change `--port 8000` in step 6 to another number, such as 8080.
+- Send us the full error text and the output of the command you ran.
 
-```powershell
-cd backend
-.venv\Scripts\activate
-$env:SAP_DATABASE_URL = "postgresql+psycopg://sap:YOUR-PASSWORD@localhost:5432/sap_institute"
-alembic upgrade head
-alembic current
-```
+## Optional: Docker
 
-`alembic current` should print `97631d990582 (head)`.
-
-## 7. Where to look when something fails
-
-- Docker says it can't connect: Docker Desktop is not running. Start it and wait for "Engine running".
-- Port 5432 or 8000 is in use: another program is using it. Stop that program, or change the port in `docker-compose.yml`.
-- `alembic` cannot connect: check the password in `SAP_DATABASE_URL` matches `.env`.
-- Send the output of `docker compose logs backend` when asking for help.
-
-## Reporting results
-
-When you test, please note for each step: the command you ran, and whether the output matched the expected result. Include the last 20 lines of any error.
+The repository also contains `docker-compose.yml`. It is not the recommended path, and it has **not been run end to end yet**. Only use it if you already use Docker Desktop. Run it from the repository root with `docker compose up --build`.
