@@ -14,12 +14,14 @@ from sqlalchemy import (
     BigInteger,
     Boolean,
     CheckConstraint,
+    Column,
     Date,
     DateTime,
     ForeignKey,
     Integer,
     JSON,
     String,
+    Table,
     Text,
     UniqueConstraint,
     Uuid,
@@ -151,3 +153,54 @@ class AuditLog(Base):
     entity_id: Mapped[str] = mapped_column(String(100), nullable=False)
     changes: Mapped[dict | None] = mapped_column(JSON)
     created_at: Mapped[dt.datetime] = _now()
+
+
+# ---- Access control (Phase 2) -------------------------------------------------
+
+role_permissions = Table(
+    "role_permissions",
+    Base.metadata,
+    Column("role_id", Uuid, ForeignKey("roles.id", ondelete="CASCADE"), primary_key=True),
+    Column("permission_id", Uuid, ForeignKey("permissions.id", ondelete="CASCADE"), primary_key=True),
+)
+
+employee_roles = Table(
+    "employee_roles",
+    Base.metadata,
+    Column("employee_id", Uuid, ForeignKey("employees.id", ondelete="CASCADE"), primary_key=True),
+    Column("role_id", Uuid, ForeignKey("roles.id", ondelete="CASCADE"), primary_key=True),
+)
+
+
+class Employee(Base):
+    __tablename__ = "employees"
+
+    id: Mapped[uuid.UUID] = _uuid_pk()
+    username: Mapped[str] = mapped_column(String(100), unique=True, nullable=False)
+    full_name: Mapped[str] = mapped_column(String(200), nullable=False)
+    password_hash: Mapped[str] = mapped_column(String(255), nullable=False)
+    is_active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
+    created_at: Mapped[dt.datetime] = _now()
+
+    roles: Mapped[list["Role"]] = relationship(secondary=employee_roles, back_populates="employees")
+
+
+class Role(Base):
+    __tablename__ = "roles"
+
+    id: Mapped[uuid.UUID] = _uuid_pk()
+    name: Mapped[str] = mapped_column(String(100), unique=True, nullable=False)
+    is_system: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+
+    permissions: Mapped[list["Permission"]] = relationship(secondary=role_permissions, back_populates="roles")
+    employees: Mapped[list[Employee]] = relationship(secondary=employee_roles, back_populates="roles")
+
+
+class Permission(Base):
+    __tablename__ = "permissions"
+
+    id: Mapped[uuid.UUID] = _uuid_pk()
+    code: Mapped[str] = mapped_column(String(100), unique=True, nullable=False)  # e.g. students:read
+    description: Mapped[str | None] = mapped_column(String(300))
+
+    roles: Mapped[list[Role]] = relationship(secondary=role_permissions, back_populates="permissions")
