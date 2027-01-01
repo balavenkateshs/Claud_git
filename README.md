@@ -10,13 +10,17 @@ https://claude.ai/artifact/2HAKem1PSyqoLrvQ1Eb3nM
 ## Status
 
 - Phase 2 (foundation), first slice: backend skeleton, settings, health endpoint, tests.
-- Not yet built: database models and migrations, authentication, RBAC, React frontend.
+- Not yet built: login routes, route-level permission checks, public registration form, React frontend, AD CSV generation.
 
 ## Layout
 
 - `backend/` FastAPI application (`app/`), tests (`tests/`)
 - `docker-compose.yml` PostgreSQL and backend
 - Targets: web app in any modern browser, and Windows. Linux deployment is out of scope for now.
+
+## Deploy and test on Windows
+
+See [docs/DEPLOY-AND-TEST.md](docs/DEPLOY-AND-TEST.md) for step-by-step instructions, and for what works today and what doesn't.
 
 ## Run tests
 
